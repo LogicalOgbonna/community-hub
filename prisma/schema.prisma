@@ -1,0 +1,429 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String?
+  password      String
+  phone         String?
+  avatar        String?
+  role          String    @default("USER") // USER, MODERATOR, ADMIN
+  bloodType     String?
+  allergies     String?
+  medications   String?
+  medicalConditions String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  announcements       Announcement[]
+  announcementComments AnnouncementComment[]
+  announcementLikes   AnnouncementLike[]
+  messages           Message[]
+  groupMembers       GroupMember[]
+  listings           Listing[]
+  listingReviews     Review[]
+  favorites          Favorite[]
+  offers             Offer[]
+  serviceProviders   ServiceProvider[]
+  providerReviews    ProviderReview[]
+  appointments       Appointment[]
+  emergencies        Emergency[]
+  emergencyContacts  EmergencyContact[]
+}
+
+// ============================================
+// 1. INFORMATION HUB SERVICE
+// ============================================
+
+model Announcement {
+  id          String    @id @default(cuid())
+  title       String
+  content     String
+  categoryId  String
+  priority    String    @default("MEDIUM") // LOW, MEDIUM, HIGH
+  status      String    @default("DRAFT") // DRAFT, PUBLISHED, ARCHIVED
+  authorId    String
+  images      String?   // JSON array of image URLs
+  attachments String?   // JSON array of file URLs
+  pinned      Boolean   @default(false)
+  publishedAt DateTime?
+  expiresAt   DateTime?
+  views       Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  author      User                  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  category    AnnouncementCategory  @relation(fields: [categoryId], references: [id])
+  comments    AnnouncementComment[]
+  likes       AnnouncementLike[]
+
+  @@index([categoryId])
+  @@index([authorId])
+  @@index([publishedAt])
+}
+
+model AnnouncementCategory {
+  id            String         @id @default(cuid())
+  name          String         @unique
+  description   String?
+  icon          String?
+  displayOrder  Int            @default(0)
+  createdAt     DateTime       @default(now())
+
+  announcements Announcement[]
+}
+
+model AnnouncementComment {
+  id             String   @id @default(cuid())
+  content        String
+  announcementId String
+  userId         String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([announcementId])
+  @@index([userId])
+}
+
+model AnnouncementLike {
+  id             String   @id @default(cuid())
+  announcementId String
+  userId         String
+  createdAt      DateTime @default(now())
+
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([announcementId])
+  @@index([userId])
+}
+
+// ============================================
+// 2. COMMUNICATION SERVICE
+// ============================================
+
+model Conversation {
+  id          String   @id @default(cuid())
+  type        String   @default("DIRECT") // DIRECT, GROUP
+  lastMessage String?
+  lastMessageAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  messages    Message[]
+  participants ConversationParticipant[]
+}
+
+model ConversationParticipant {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  unreadCount    Int      @default(0)
+  isPinned       Boolean  @default(false)
+  isMuted        Boolean  @default(false)
+  isArchived     Boolean  @default(false)
+  joinedAt       DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, userId])
+  @@index([conversationId])
+  @@index([userId])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  senderId       String
+  content        String
+  mediaUrl       String?
+  messageType    String   @default("TEXT") // TEXT, IMAGE, DOCUMENT, VOICE
+  isRead         Boolean  @default(false)
+  isDeleted      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([senderId])
+  @@index([createdAt])
+}
+
+model Group {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  icon        String?
+  privacy     String   @default("PUBLIC") // PUBLIC, PRIVATE
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  members     GroupMember[]
+}
+
+model GroupMember {
+  id        String   @id @default(cuid())
+  groupId   String
+  userId    String
+  role      String   @default("MEMBER") // MEMBER, ADMIN, OWNER
+  joinedAt  DateTime @default(now())
+
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+}
+
+// ============================================
+// 3. MARKETPLACE SERVICE
+// ============================================
+
+model Listing {
+  id          String   @id @default(cuid())
+  title       String
+  description String
+  price       Float
+  categoryId  String
+  sellerId    String
+  images      String?  // JSON array of image URLs
+  condition   String   // NEW, LIKE_NEW, GOOD, FAIR
+  quantity    Int      @default(1)
+  location    String
+  status      String   @default("ACTIVE") // ACTIVE, SOLD, EXPIRED, DELETED
+  isFeatured  Boolean  @default(false)
+  isNegotiable Boolean @default(false)
+  views       Int      @default(0)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  seller      User              @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  category    ListingCategory   @relation(fields: [categoryId], references: [id])
+  reviews     Review[]
+  favorites   Favorite[]
+  offers      Offer[]
+
+  @@index([categoryId])
+  @@index([sellerId])
+  @@index([status])
+}
+
+model ListingCategory {
+  id           String    @id @default(cuid())
+  name         String    @unique
+  description  String?
+  icon         String?
+  displayOrder Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  listings     Listing[]
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  listingId  String
+  userId     String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  listing    Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+  @@index([userId])
+}
+
+model Favorite {
+  id        String   @id @default(cuid())
+  listingId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+  @@index([listingId])
+  @@index([userId])
+}
+
+model Offer {
+  id        String   @id @default(cuid())
+  listingId String
+  buyerId   String
+  amount    Float
+  message   String?
+  status    String   @default("PENDING") // PENDING, ACCEPTED, DECLINED
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer     User     @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+
+  @@index([listingId])
+  @@index([buyerId])
+}
+
+// ============================================
+// 4. SERVICES DIRECTORY
+// ============================================
+
+model ServiceProvider {
+  id              String   @id @default(cuid())
+  userId          String
+  businessName    String
+  description     String
+  categoryId      String
+  phone           String
+  email           String?
+  address         String?
+  workingHours    String?
+  serviceArea     String?
+  pricing         String?
+  credentials     String?  // JSON array of credentials
+  portfolio       String?  // JSON array of image URLs
+  isVerified      Boolean  @default(false)
+  isFeatured      Boolean  @default(false)
+  views           Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        ServiceCategory       @relation(fields: [categoryId], references: [id])
+  reviews         ProviderReview[]
+  appointments    Appointment[]
+
+  @@index([categoryId])
+  @@index([userId])
+}
+
+model ServiceCategory {
+  id           String            @id @default(cuid())
+  name         String            @unique
+  description  String?
+  icon         String?
+  displayOrder Int               @default(0)
+  createdAt    DateTime          @default(now())
+
+  providers    ServiceProvider[]
+}
+
+model ProviderReview {
+  id         String   @id @default(cuid())
+  providerId String
+  userId     String
+  rating     Int
+  comment    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  provider   ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+  @@index([userId])
+}
+
+model Appointment {
+  id         String   @id @default(cuid())
+  providerId String
+  userId     String
+  date       DateTime
+  notes      String?
+  status     String   @default("PENDING") // PENDING, CONFIRMED, CANCELLED, COMPLETED
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  provider   ServiceProvider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+  @@index([userId])
+  @@index([date])
+}
+
+// ============================================
+// 5. EMERGENCY SERVICE
+// ============================================
+
+model Emergency {
+  id          String   @id @default(cuid())
+  type        String   // MEDICAL, SECURITY, FIRE, ACCIDENT, NATURAL_DISASTER, OTHER
+  description String
+  location    String   // Can be GPS coordinates or text
+  latitude    Float?
+  longitude   Float?
+  reporterId  String
+  status      String   @default("ACTIVE") // ACTIVE, RESPONDING, RESOLVED, CANCELLED
+  severity    String   @default("MEDIUM") // LOW, MEDIUM, HIGH
+  resolvedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  reporter    User              @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+  responses   EmergencyResponse[]
+
+  @@index([reporterId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model EmergencyResponse {
+  id          String   @id @default(cuid())
+  emergencyId String
+  responderId String
+  status      String   @default("RECEIVED") // RECEIVED, EN_ROUTE, ARRIVED, COMPLETED
+  eta         Int?     // Estimated time of arrival in minutes
+  notes       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  emergency   Emergency @relation(fields: [emergencyId], references: [id], onDelete: Cascade)
+
+  @@index([emergencyId])
+}
+
+model EmergencyContact {
+  id           String   @id @default(cuid())
+  name         String
+  organization String?
+  phone        String
+  email        String?
+  type         String   // HEALTHCARE, SECURITY, COMMUNITY_LEADER, GOVERNMENT, UTILITY
+  description  String?
+  availability String?
+  isActive     Boolean  @default(true)
+  displayOrder Int      @default(0)
+  addedBy      String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User     @relation(fields: [addedBy], references: [id])
+
+  @@index([type])
+}
