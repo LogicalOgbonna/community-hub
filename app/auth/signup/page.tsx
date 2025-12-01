@@ -92,7 +92,7 @@ export default function SignUpPage() {
             Create Your Account
           </h2>
           <p className="mt-2 text-center text-sm text-gray-600">
-            Join the Miracle Community
+            Join the Okposi-Umuohara Community Platform
           </p>
         </div>
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>

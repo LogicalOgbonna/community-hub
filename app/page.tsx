@@ -79,7 +79,7 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20">
           <div className="text-center">
             <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold mb-6">
-              Welcome to Miracle Community
+              Welcome to Okposi-Umuohara Community Platform
             </h1>
             <p className="text-xl sm:text-2xl mb-8 text-blue-100 max-w-3xl mx-auto">
               Your all-in-one platform for community engagement, communication, and support
